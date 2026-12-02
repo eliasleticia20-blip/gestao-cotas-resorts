@@ -1,0 +1,3 @@
+[server]
+# Serve a pasta static/ (logo e fotos) como arquivos que o navegador guarda em cache.
+enableStaticServing = true

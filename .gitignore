@@ -1,0 +1,13 @@
+# Segredos (senha do painel e chave do Supabase) nunca devem ir para o Git
+.streamlit/secrets.toml
+.env
+
+# Cache local gerado pelo app (recriado automaticamente a partir dos PDFs)
+.cache/
+
+# Python
+__pycache__/
+*.pyc
+
+# Backups locais da auditoria
+_backup_*/
