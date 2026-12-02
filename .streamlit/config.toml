@@ -1,3 +1,33 @@
 [server]
 # Serve a pasta static/ (logo e fotos) como arquivos que o navegador guarda em cache.
 enableStaticServing = true
+
+# ------------------------------------------------------------------
+# DESIGN SYSTEM — Sereias & Praianos Resorts
+# Verde institucional, dourado discreto e tons de areia.
+# Os mesmos valores estão documentados em design.py (PALETA).
+# ------------------------------------------------------------------
+[theme]
+base = "light"
+primaryColor = "#1F4D3A"
+backgroundColor = "#F6F3ED"
+secondaryBackgroundColor = "#EFEBE3"
+textColor = "#1E2622"
+linkColor = "#1F4D3A"
+borderColor = "#E3DDD1"
+showWidgetBorder = true
+showSidebarBorder = false
+baseRadius = "10px"
+baseFontSize = 15
+font = "DM Sans:https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap"
+headingFont = "Playfair Display:https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&display=swap"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+dataframeHeaderBackgroundColor = "#F1ECE2"
+chartCategoricalColors = ["#1F4D3A", "#C2A06A", "#6F8F80", "#B0413E", "#2F6680", "#A8844A"]
+
+[theme.sidebar]
+backgroundColor = "#17301F"
+secondaryBackgroundColor = "#21402F"
+textColor = "#E9E4D8"
+primaryColor = "#C9A86A"
+borderColor = "#2E4D3D"

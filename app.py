@@ -10,12 +10,13 @@ import uuid
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 import calendar
 from decimal import Decimal
 
 import pandas as pd
 import streamlit as st
+import design as ds
 
 # Utilitários de exibição e exportação de fichas administrativas.
 def data_br(valor):
@@ -88,23 +89,7 @@ def gerar_pdf_reserva(ficha):
     return buffer.getvalue()
 
 
-# Ícones vetoriais discretos para os componentes HTML do painel.
-_ICON_PATHS = {
-    "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
-    "check": '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>',
-    "link": '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/>',
-    "building": '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>',
-    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    "waves": '<path d="M2 8c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2M2 14c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2"/>',
-}
-
-
-def icone(nome, tamanho=24, cor="currentColor"):
-    caminho = _ICON_PATHS.get(nome, _ICON_PATHS["waves"])
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(tamanho)}" '
-            f'height="{int(tamanho)}" viewBox="0 0 24 24" fill="none" '
-            f'stroke="{cor}" stroke-width="1.8" stroke-linecap="round" '
-            f'stroke-linejoin="round" aria-hidden="true">{caminho}</svg>')
+# Ícones: ver design.py (ds.icone).
 
 
 # Leitor PDF incorporado ao arquivo original (sem módulo separado).
@@ -277,10 +262,10 @@ def carregar_pdfs(diretorio='.'):
 # CONFIGURACAO
 # ------------------------------------------------------------
 st.set_page_config(
-    page_title="Salinas Resorts | Gestão de Cotas",
+    page_title="Sereias & Praianos Resorts | Gestão de Cotas",
     page_icon=":material/beach_access:",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 ARQUIVOS_RESORTS = ARQUIVOS_PDF
@@ -358,6 +343,7 @@ def avisar_depois(mensagem):
 def mostrar_aviso_pendente():
     mensagem = st.session_state.pop("aviso_pendente", None)
     if mensagem:
+        st.toast(mensagem, icon=":material/check_circle:")
         st.success(mensagem)
 
 
@@ -381,63 +367,8 @@ def validar_cpf(cpf):
 
 
 def tela_cliente(token):
-    # Estilo exclusivo do link do hóspede; não modifica o painel administrativo.
-    st.markdown("""
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap');
-    :root { color-scheme: light; }
-    .stApp {
-        background: linear-gradient(120deg,rgba(5,32,54,.23),rgba(9,45,67,.08) 42%,rgba(8,38,60,.30)),
-          url('https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1600&q=75') center center / cover fixed !important;
-        font-family: 'DM Sans', sans-serif !important;
-    }
-    [data-testid="stHeader"] { background: transparent !important; }
-    [data-testid="stDecoration"] { display:none; }
-    [data-testid="stSidebar"] { display:none !important; }
-    .block-container {
-        max-width: 980px !important;
-        margin: 70px auto 70px !important;
-        padding: 35px clamp(20px,4vw,48px) 42px !important;
-        background: rgba(255,255,255,.97) !important;
-        border: 1px solid rgba(255,255,255,.75);
-        border-radius: 26px;
-        box-shadow: 0 26px 80px rgba(3,27,48,.25);
-    }
-    .client-brand { text-align:center; color:#10395a; font-size:.78rem; font-weight:800; letter-spacing:.28em; margin:0 0 16px; }
-    .client-brand span { color:#ba9250; }
-    .client-head { text-align:center; margin-bottom:24px; }
-    .client-kicker { color:#b28a49; letter-spacing:.24em; font-size:.73rem; font-weight:800; text-transform:uppercase; }
-    .client-head h1 { color:#0c3554 !important; font-family:'Playfair Display',Georgia,serif !important; font-size:clamp(2rem,4.2vw,3.1rem) !important; line-height:1.18 !important; margin:9px 0 !important; font-weight:700 !important; }
-    .client-head p { color:#60768b; font-size:.95rem; margin:0; }
-    .booking-summary { display:grid; grid-template-columns:1.2fr .65fr 1.4fr; background:#eaf3fa; border:1px solid #dcebf5; border-radius:16px; padding:19px 20px; margin:18px 0 17px; gap:14px; }
-    .booking-detail { padding:0 12px; border-right:1px solid #cbdde9; min-width:0; }
-    .booking-detail:last-child { border-right:none; }
-    .booking-detail .small { font-size:.75rem; color:#637e93; margin-bottom:6px; }
-    .booking-detail .value { font-size:1rem; font-weight:800; color:#10395a; overflow-wrap:anywhere; }
-    .client-note { background:#f5f9fc; border-left:3px solid #c49a55; padding:11px 15px; border-radius:7px; font-size:.82rem; color:#4f6477; margin-bottom:23px; }
-    .client-section { background:linear-gradient(90deg,#f4e8d3,#fbf7f0); color:#123c5d; border-radius:12px; padding:12px 17px; font-weight:800; font-size:1.05rem; margin:15px 0 15px; }
-    .client-section .gold { color:#b38b4a; margin-right:8px; }
-    [data-testid="stForm"] { border:none !important; padding:0 !important; background:transparent !important; }
-    [data-testid="stWidgetLabel"] p, label p { font-family:'DM Sans',sans-serif !important; font-weight:600 !important; color:#173d5c !important; }
-    div[data-baseweb="input"] > div { background:#fff !important; border:1px solid #d3dfe8 !important; border-radius:11px !important; min-height:51px; }
-    div[data-baseweb="input"] input { color:#173d5c !important; }
-    div[data-baseweb="input"] > div:focus-within { border-color:#2877a9 !important; box-shadow:0 0 0 2px rgba(40,119,169,.10); }
-    [data-testid="stNumberInput"] { padding:12px 16px; background:#f5f9fc; border-radius:12px; margin-bottom:10px; }
-    [data-testid="stFormSubmitButton"] button { background:linear-gradient(90deg,#07517d,#0d3d65) !important; color:#fff !important; border:none !important; border-radius:13px !important; min-height:58px !important; font-size:1.08rem !important; font-weight:800 !important; box-shadow:0 9px 24px rgba(5,64,102,.20); }
-    [data-testid="stFormSubmitButton"] button:hover { background:#0c6594 !important; }
-    [data-testid="stCheckbox"] { margin:12px 0; }
-    .client-footer { text-align:center; color:#688094; font-size:.77rem; margin-top:20px; }
-    @media(max-width:700px) {
-      .stApp { background-attachment:scroll !important; background-position:60% center !important; }
-      .block-container { margin:20px 10px 30px !important; padding:23px 17px 27px !important; border-radius:19px !important; }
-      .booking-summary { grid-template-columns:1fr 1fr; gap:15px 8px; padding:16px 10px; }
-      .booking-detail { padding:0 8px; }
-      .booking-detail:nth-child(2) { border-right:none; }
-      .booking-detail:last-child { grid-column:1 / -1; border-top:1px solid #cbdde9; padding-top:12px; }
-      .client-head h1 { font-size:2rem !important; }
-    }
-    </style>
-    """, unsafe_allow_html=True)
+    # Estilo exclusivo do link do hóspede (design.py); não modifica o painel administrativo.
+    st.markdown(ds.css_cliente("app/static/praia.jpg"), unsafe_allow_html=True)
     st.markdown('<div class="client-brand">SALINAS <span>RESORTS</span></div><div class="client-head"><div class="client-kicker">Sua próxima experiência começa aqui</div><h1>Confirmação de Reserva</h1><p>Preencha seus dados para concluir sua hospedagem.</p></div>', unsafe_allow_html=True)
     try:
         token = str(uuid.UUID(str(token)))
@@ -468,13 +399,12 @@ def tela_cliente(token):
       <div class="booking-detail"><div class="small">PERÍODO DA ESTADIA</div><div class="value">{periodo_html}</div></div>
     </div><div class="client-note">A confirmação é registrada automaticamente, sujeita à disponibilidade no momento do envio.</div>""", unsafe_allow_html=True)
     st.markdown(
-        f'<div style="background:#f1f8f4;border:1px solid #cfe6d6;border-radius:14px;padding:20px;margin:15px 0 23px;">'
-        f'<div style="color:#557565;font-size:.85rem;">VALOR TOTAL DA HOSPEDAGEM · {int(preco_cliente["diarias"])} DIÁRIAS</div>'
-        f'<div style="color:#0d5636;font-weight:800;font-size:2rem;">{html.escape(moeda_br(preco_cliente["total_cotista"]))}</div>'
-        f'</div>', unsafe_allow_html=True)
-    st.markdown('<div class="client-section"><span class="gold">✦</span> Pessoas na hospedagem</div>', unsafe_allow_html=True)
+        f'<div class="client-valor"><div><small>Valor total da hospedagem</small>'
+        f'<strong>{html.escape(moeda_br(preco_cliente["total_cotista"]))}</strong></div>'
+        f'<div class="client-kicker">{int(preco_cliente["diarias"])} diárias</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="client-section"><span class="gold"></span> Pessoas na hospedagem</div>', unsafe_allow_html=True)
     qtd = st.number_input("Quantidade de acompanhantes (além do hóspede principal, máximo de 7)", min_value=0, max_value=7, value=0, step=1, key="qtd_acompanhantes")
-    st.markdown('<div class="client-section"><span class="gold">✦</span> Dados do hóspede principal</div>', unsafe_allow_html=True)
+    st.markdown('<div class="client-section"><span class="gold"></span> Dados do hóspede principal</div>', unsafe_allow_html=True)
     with st.form("confirmacao_cliente"):
         nome = st.text_input("Nome completo do hóspede principal *", placeholder="Digite seu nome completo")
         col_cpf, col_whats = st.columns(2)
@@ -485,7 +415,7 @@ def tela_cliente(token):
         email = st.text_input("E-mail *", placeholder="seuemail@exemplo.com")
         acompanhantes = []
         if qtd:
-            st.markdown('<div class="client-section"><span class="gold">✦</span> Dados dos acompanhantes</div>', unsafe_allow_html=True)
+            st.markdown('<div class="client-section"><span class="gold"></span> Dados dos acompanhantes</div>', unsafe_allow_html=True)
         for i in range(int(qtd)):
             st.markdown(f"**Acompanhante {i + 1}**")
             col_nome, col_cpf_ac = st.columns([1.4, 1])
@@ -494,7 +424,7 @@ def tela_cliente(token):
             with col_cpf_ac:
                 cpf_ac = st.text_input("CPF (se possuir)", key=f"cpf_ac_{i}")
             acompanhantes.append({"nome": nome_ac, "cpf": cpf_ac})
-        st.markdown('<div class="client-section"><span class="gold">✦</span> Termos da reserva</div>', unsafe_allow_html=True)
+        st.markdown('<div class="client-section"><span class="gold"></span> Termos da reserva</div>', unsafe_allow_html=True)
         st.caption("Termos da reserva (versão v1-2026-10)")
         st.write("Confira resort, cota, datas e dados antes de confirmar. A confirmação deste formulário registra a solicitação no sistema. Condições de pagamento, alteração e cancelamento devem constar do acordo fornecido pelo responsável pela reserva.")
         aceite = st.checkbox("Li e aceito os termos apresentados e autorizo o tratamento dos dados informados para organizar a hospedagem.")
@@ -554,82 +484,9 @@ def sair_do_painel():
 if not st.session_state.get("admin_autenticado", False):
     # Aparência exclusiva da tela de login; não altera o painel ou o formulário do hóspede.
     LOGIN_PRAIA_URL = "app/static/login_praia.jpg"
-    st.markdown("""
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
-    .stApp {
-        background:
-          linear-gradient(180deg, rgba(22,18,41,.27) 0%, rgba(40,24,47,.10) 36%, rgba(5,29,45,.48) 100%),
-          url('__LOGIN_BG__') center center / cover no-repeat fixed !important;
-        min-height: 100vh;
-    }
-    [data-testid="stHeader"] { background: transparent !important; }
-    [data-testid="stToolbar"] { background: transparent !important; }
-    [data-testid="stDecoration"] { display: none; }
-    .block-container {
-        max-width: 740px !important;
-        padding: clamp(100px, 21vh, 240px) 24px 100px !important;
-    }
-    h1 {
-        font-family: 'Playfair Display', Georgia, serif !important;
-        font-weight: 600 !important;
-        font-size: clamp(2.7rem, 8vw, 5rem) !important;
-        line-height: 1.13 !important;
-        letter-spacing: -.035em !important;
-        color: #fff7ed !important;
-        text-shadow: 0 3px 20px rgba(0,0,0,.48);
-        margin-bottom: 1.6rem !important;
-    }
-    [data-testid="stForm"] {
-        background: rgba(22, 29, 43, .49) !important;
-        border: 1px solid rgba(255,255,255,.35) !important;
-        border-radius: 22px !important;
-        padding: clamp(20px, 4vw, 32px) !important;
-        box-shadow: 0 22px 70px rgba(0,0,0,.24) !important;
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
-    }
-    [data-testid="stForm"] label, [data-testid="stForm"] p {
-        color: #fffaf2 !important;
-        font-family: 'DM Sans', sans-serif !important;
-        font-weight: 600 !important;
-    }
-    [data-testid="stForm"] [data-baseweb="input"] > div {
-        background: rgba(255,255,255,.92) !important;
-        border: 1px solid rgba(255,255,255,.65) !important;
-        border-radius: 12px !important;
-        min-height: 54px;
-    }
-    [data-testid="stForm"] input { color: #1b3341 !important; }
-    [data-testid="stFormSubmitButton"] button {
-        width: 100% !important;
-        background: #087d8c !important;
-        color: #fff !important;
-        border: 1px solid rgba(255,255,255,.15) !important;
-        border-radius: 12px !important;
-        min-height: 54px !important;
-        font-family: 'DM Sans', sans-serif !important;
-        font-size: 1.08rem !important;
-        font-weight: 700 !important;
-        box-shadow: 0 8px 24px rgba(0,0,0,.22);
-    }
-    [data-testid="stFormSubmitButton"] button:hover {
-        background: #096977 !important;
-        color: #fff !important;
-    }
-    @media (max-width: 650px) {
-        .block-container { padding: 19vh 22px 80px !important; }
-        [data-testid="stForm"] { border-radius: 18px !important; }
-        .stApp { background-attachment: scroll !important; }
-    }
-    /* Cores da identidade visual no acesso administrativo */
-    [data-testid="stForm"] {border-color:rgba(245,166,35,.45) !important;}
-    [data-testid="stFormSubmitButton"] button {background:#F5A623 !important;
-      color:#1D4E6A !important;border-color:#e79a1b !important;}
-    [data-testid="stFormSubmitButton"] button:hover {background:#e7981a !important;color:#1D4E6A !important;}
-    [data-testid="stForm"] [data-baseweb="input"] > div:focus-within {border-color:#6B9EAB !important;}
-    </style>
-    """.replace("__LOGIN_BG__", LOGIN_PRAIA_URL), unsafe_allow_html=True)
+    st.markdown(ds.css_login(LOGIN_PRAIA_URL), unsafe_allow_html=True)
+    st.markdown('<div class="dsp-login-brand"><img src="app/static/logo_oficial.png" alt="Sereias &amp; Praianos Resorts"></div>'
+                '<div class="dsp-login-eyebrow">Gestão de Cotas</div>', unsafe_allow_html=True)
     st.title("Acesso administrativo")
     if st.session_state.pop("aviso_sessao_expirada", False):
         st.info("Sua sessão expirou por inatividade. Entre novamente.")
@@ -647,6 +504,8 @@ if not st.session_state.get("admin_autenticado", False):
             st.session_state.pop("login_bloqueado_ate", None)
             st.session_state["admin_autenticado"] = True
             st.session_state["admin_ultimo_acesso"] = time.time()
+            # Horário de Brasília (UTC-3) só para exibição na barra lateral.
+            st.session_state["admin_login_em"] = datetime.now(timezone(timedelta(hours=-3))).strftime("%H:%M")
             st.rerun()
         else:
             time.sleep(1)  # atrasa tentativas automatizadas
@@ -661,373 +520,9 @@ if not st.session_state.get("admin_autenticado", False):
     st.stop()
 
 # ------------------------------------------------------------
-# ESTILO VISUAL
+# ESTILO VISUAL — design system em design.py
 # ------------------------------------------------------------
-st.markdown(
-    """
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
-
-    :root {
-        --navy: #102d52;
-        --navy-2: #174779;
-        --blue: #1769aa;
-        --sky: #eaf3fb;
-        --ink: #1d2b3a;
-        --muted: #667789;
-        --line: #dfe7ef;
-        --surface: #ffffff;
-        --bg: #f4f7fb;
-    }
-
-    html, body, [class*="css"] {
-        font-family: 'DM Sans', sans-serif;
-    }
-
-    .stApp { background: var(--bg); }
-    [data-testid="stHeader"] { background: rgba(244,247,251,0.92); }
-    .block-container { padding-top: 1.5rem; padding-bottom: 3rem; max-width: 1500px; }
-
-    [data-testid="stSidebar"] {
-        background: #102d52;
-        border-right: 1px solid rgba(255,255,255,0.08);
-    }
-    [data-testid="stSidebar"] * { color: #f5f8fc !important; }
-    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color: #d9e6f3 !important; }
-
-    .brand-eyebrow {
-        text-transform: uppercase; letter-spacing: .18em; font-size: .72rem;
-        color: #c7d9ec; font-weight: 700; margin-bottom: .55rem;
-    }
-    .hero {
-        background-color: #143e62;
-        background-image: linear-gradient(90deg, rgba(8,34,54,.91) 0%, rgba(8,34,54,.70) 48%, rgba(8,34,54,.16) 100%),
-          url('https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1800&q=85');
-        background-size: cover; background-position: center 55%;
-        color: white; border-radius: 22px; padding: 65px 42px;
-        box-shadow: 0 16px 38px rgba(16,45,82,.16);
-        margin-bottom: 25px; position: relative; overflow: hidden;
-        min-height: 350px; display: flex; flex-direction: column; justify-content: center;
-    }
-    .hero h1 {
-        font-family: 'Playfair Display', serif; font-size: clamp(2.4rem, 4.5vw, 4.2rem);
-        line-height: 1.15; margin: 0 0 10px 0; color: #fff;
-    }
-    .hero p { margin: 0; color: #f0f5f8; font-size: 1.05rem; max-width: 610px; line-height: 1.7; }
-    .hero-tag {
-        display: inline-block; align-self: flex-start; border: 1px solid rgba(255,255,255,.48);
-        border-radius: 999px; padding: 6px 12px; margin-bottom: 16px;
-        color: #eaf3fb; font-size: .75rem; letter-spacing: .06em;
-    }
-    .section-heading { color: var(--ink); font-size: 1.35rem; font-weight: 700; margin: 8px 0 4px 0; }
-    .section-subtitle { color: var(--muted); margin: 0 0 18px 0; font-size: .93rem; }
-    .panel {
-        background: white; border: 1px solid var(--line); border-radius: 18px;
-        padding: 22px 24px; margin: 10px 0 22px 0;
-        box-shadow: 0 5px 18px rgba(20,50,80,.035);
-    }
-    .metric-card {
-        background: white; border: 1px solid var(--line); border-radius: 16px;
-        padding: 17px 19px; min-height: 100px;
-    }
-    .metric-label { color: var(--muted); font-size: .8rem; margin-bottom: 7px; }
-    .metric-value { color: var(--navy); font-size: 1.65rem; font-weight: 700; line-height: 1.2; }
-    .result-card {
-        background: #fff; border: 1px solid #e0e8f0; border-radius: 17px;
-        padding: 20px 22px; margin: 12px 0;
-        box-shadow: 0 6px 20px rgba(18,48,78,.045);
-    }
-    .result-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-    .result-title { color: var(--navy); font-weight: 700; font-size: 1.1rem; margin: 0 0 5px 0; }
-    .result-subtitle { color: var(--muted); font-size: .88rem; margin: 0; }
-    .status-pill {
-        display: inline-block; white-space: nowrap; border-radius: 999px;
-        background: #e8f6ef; color: #16734b; font-weight: 700;
-        padding: 6px 10px; font-size: .75rem;
-    }
-    .result-details {
-        display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
-        gap: 12px; margin-top: 18px;
-    }
-    .detail-box { background: #f6f9fc; border-radius: 11px; padding: 11px 13px; }
-    .detail-label { color: #6c7d8e; font-size: .73rem; margin-bottom: 4px; }
-    .detail-value { color: #203b57; font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
-    .empty-state {
-        background: white; border: 1px dashed #c9d7e5; border-radius: 16px;
-        padding: 28px; text-align: center; color: var(--muted); margin-top: 12px;
-    }
-    div.stButton > button[kind="primary"] {
-        background: #1769aa; border: 1px solid #1769aa; border-radius: 10px;
-        min-height: 3rem; font-weight: 700; letter-spacing: .01em;
-        box-shadow: 0 5px 12px rgba(23,105,170,.15);
-    }
-    div.stButton > button[kind="primary"]:hover { background: #12568e; border-color: #12568e; }
-    div[data-baseweb="select"] > div, div[data-baseweb="input"] > div {
-        border-radius: 10px !important; border-color: #d6e0e9 !important;
-    }
-    [data-testid="stDataFrame"] { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-    @media (max-width: 700px) {
-        .block-container { padding-left: 1rem; padding-right: 1rem; }
-        .hero { padding: 40px 22px; min-height: 310px; border-radius: 17px; background-position: 60% center; }
-        .result-details { grid-template-columns: 1fr; }
-        .result-top { display: block; }
-        .status-pill { margin-top: 10px; }
-        .panel { padding: 17px; }
-    }
-    /* Painel premium, responsivo e integrado aos controles Streamlit */
-    .stApp { background: #f1f5fb !important; }
-    [data-testid="stSidebar"] { background: linear-gradient(180deg,#071d3d,#0b2b54 65%,#071a36) !important; }
-    [data-testid="stSidebar"] [data-testid="stRadio"] label { font-weight: 600; }
-    [data-testid="stSidebar"] [role="radiogroup"] { gap: 5px; }
-    [data-testid="stSidebar"] [role="radiogroup"] label {
-        padding: 11px 13px; border-radius: 11px; transition: background .15s;
-    }
-    [data-testid="stSidebar"] [role="radiogroup"] label:hover { background: rgba(255,255,255,.10); }
-    [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
-        background: #1766b5; box-shadow: 0 5px 18px rgba(0,0,0,.16);
-    }
-
-    /* Identidade visual oficial na barra lateral */
-    [data-testid="stSidebar"] .side-brand-logo {
-        display:flex; align-items:center; justify-content:center;
-        padding:24px 8px 18px; margin:0 auto;
-        min-height:205px; width:100%;
-    }
-    [data-testid="stSidebar"] .official-brand-logo {
-        display:block; width:100%; max-width:218px; height:auto;
-        object-fit:contain; filter:drop-shadow(0 7px 14px rgba(0,0,0,.18));
-    }
-    .side-brand { text-align:center; padding: 26px 4px 20px; }
-    .side-symbol { line-height: 1.2; display:flex; justify-content:center; margin-bottom:12px; }
-    .side-name { font-size: 1.8rem; letter-spacing: .11em; font-weight: 800; color: #fff; }
-    .side-small { font-size: .73rem; letter-spacing: .38em; color:#e9c99c; }
-    .side-caption { font-size: .67rem; letter-spacing: .21em; color: #b4cbe5; margin-top: 12px; }
-    .hero { min-height: 270px; padding: 38px 40px; border-radius: 19px;
-        background-image: linear-gradient(90deg,rgba(5,26,52,.94),rgba(5,26,52,.65) 48%,rgba(5,26,52,.08)),
-        url('https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1800&q=85'); }
-    .hero h1 { font-size: clamp(2.3rem,4.2vw,4rem); }
-    .home-eyebrow { color:#e5bf83; font-weight:700; font-size:.78rem; letter-spacing:.16em; margin-bottom:10px; }
-    .dashboard-title { color:#112b4e; font-size:1.16rem; font-weight:800; margin: 10px 0 12px; }
-    .dashboard-sub { color:#6a7d93; font-size:.88rem; }
-    .dash-card { background:#fff; border:1px solid #e1e9f3; border-radius:16px;
-        padding:18px 19px; box-shadow:0 6px 24px rgba(18,44,80,.045); min-height:108px; }
-    .dash-card .label { color:#71829b; font-size:.81rem; margin-bottom:7px; }
-    .dash-card .value { font-size:1.9rem; color:#102d52; font-weight:800; line-height:1.1; }
-    .dash-card .glyph { float:right; display:inline-flex; opacity:.85; }
-    .home-panel { background:white; border:1px solid #e1e9f3; border-radius:16px;
-        padding:19px; margin: 5px 0 15px; box-shadow:0 6px 22px rgba(18,44,80,.04); }
-    .calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
-    .calendar-day { min-height:33px; display:flex; align-items:center; justify-content:center;
-        border-radius:8px; color:#24405d; font-size:.83rem; }
-    .calendar-day.head { font-weight:700; color:#77879c; background:#f2f6fa; }
-    .calendar-day.booked { background:#ffe3e3; color:#a93240; font-weight:800; }
-    .calendar-day.pending { background:#fff0d6; color:#946012; font-weight:800; }
-    .calendar-day.today { outline:2px solid #2276cc; outline-offset:-2px; }
-    .booking-row { padding:11px 0; border-bottom:1px solid #eef2f6; font-size:.86rem; color:#213954; }
-    .booking-row:last-child { border-bottom:0; }
-    .booking-status { font-size:.73rem; font-weight:700; color:#147b58; }
-    .resort-row { padding:11px 0; border-bottom:1px solid #eef2f6; font-size:.87rem; }
-    .resort-row:last-child { border-bottom:0; }
-    .dashboard-title svg, .result-title svg { vertical-align:-4px; margin-right:7px; color:#1769aa; }
-    .legend-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:3px; }
-    .booked-dot { background:#d95b65; } .pending-dot { background:#d6a04c; } .today-dot { background:#2276cc; }
-    [data-testid="stSidebar"] [role="radiogroup"] label { border-left:2px solid transparent; }
-    [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) { border-left-color:#d9bb80; }
-    
-    .resort-name { font-weight:700; color:#17395c; }
-    .resort-meta { color:#78889a; font-size:.77rem; }
-    @media(max-width:700px){ .hero {padding:34px 22px;min-height:260px;} .home-panel {padding:14px;} }
-
-    /* Tema resort premium — aplicado somente ao painel administrativo */
-    /* Foto apenas no banner da consulta: páginas administrativas opacas e legíveis. */
-    .stApp { background:#f3f6fa !important; background-image:none !important; }
-    [data-testid="stAppViewContainer"] {background:#f3f6fa !important;}
-    [data-testid="stMain"] {background:#f3f6fa !important;}
-    [data-testid="stMainBlockContainer"] {background:transparent !important;}
-    [data-testid="stMain"] h1, [data-testid="stMain"] h2,
-    [data-testid="stMain"] h3, [data-testid="stMain"] p,
-    [data-testid="stMain"] label, [data-testid="stMain"] [data-testid="stMetricLabel"] {
-      color:#152d49;
-    }
-    [data-testid="stMain"] [data-testid="stMetricValue"] {color:#0b294a !important;}
-    [data-testid="stMain"] [data-testid="stCaptionContainer"] p {color:#526579 !important;}
-    [data-testid="stMain"] [data-testid="stAlert"] {background:#e8f2fd !important;}
-    [data-testid="stMain"] [data-testid="stAlert"] p {color:#15436d !important;}
-    [data-testid="stMain"] [data-testid="stWidgetLabel"] p {font-weight:650 !important;}
-    [data-testid="stMain"] input {color:#172d45 !important;}
-    .resort-search-hero p {color:#3e5875 !important;}
-    .resort-search-hero h1 {color:#071f40 !important;}
-    [data-testid="stHeader"] { background:transparent !important; }
-    [data-testid="stSidebar"] {
-      background:linear-gradient(165deg,#041b38,#092746 55%,#03152e) !important;
-      border-right:1px solid rgba(214,170,98,.24) !important;
-    }
-    [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
-      background:linear-gradient(90deg,rgba(205,159,82,.34),rgba(255,255,255,.10)) !important;
-      border-left:4px solid #e2b86d !important;
-    }
-    .side-name {letter-spacing:.2em !important; font-size:1.95rem !important;}
-    .side-small {color:#f8f8f8 !important;letter-spacing:.44em !important;}
-    .side-caption {color:#e1bf85 !important;}
-    .resort-search-hero {
-      position:relative; min-height:230px; padding:35px 30px 22px;
-      display:flex; flex-direction:column; justify-content:center;
-      margin:-5px -8px 0; border-radius:0 0 16px 16px;
-      background:linear-gradient(90deg,rgba(247,250,252,.96),rgba(244,250,254,.82) 44%,rgba(255,255,255,.02) 85%),
-        url('https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1800&q=90')
-        center 55% / cover;
-    }
-    .resort-search-hero .eyebrow {font-size:.85rem;letter-spacing:.38em;color:#112c4e;font-weight:600;}
-    .resort-search-hero h1 {font-family:'DM Sans',sans-serif !important; font-weight:800;
-      font-size:clamp(2rem,3.7vw,3.5rem);letter-spacing:-.035em;line-height:1.13;
-      color:#071f40 !important;margin:10px 0 7px;}
-    .resort-search-hero h1 span {color:#b9893b;}
-    .resort-search-hero p {color:#3e5875;font-size:1rem;max-width:510px;line-height:1.5;margin:0;}
-    .resort-search-card-marker {height:0;margin:0;}
-    /* Agrupa visualmente os widgets reais sem substituí-los por imagem */
-    div[data-testid="stVerticalBlock"]:has(> div > div.resort-search-card-marker) {
-      background:rgba(255,255,255,.97);border:1px solid rgba(255,255,255,.9);
-      padding:22px 26px 24px;border-radius:22px;
-      box-shadow:0 16px 44px rgba(13,39,65,.13);margin-top:-10px;
-      position:relative;z-index:1;
-    }
-    /* Seletor premium isolado na página Consultar cotas */
-    .st-key-modo_pesquisa_premium {
-      background:rgba(255,255,255,.98) !important;
-      border:1px solid #e2e8f0 !important;
-      border-radius:16px !important;
-      padding:18px 20px 20px !important;
-      box-shadow:0 10px 28px rgba(5,31,60,.14) !important;
-      margin-top:12px !important;
-      margin-bottom:16px !important;
-    }
-    .st-key-modo_pesquisa_premium [data-testid="stRadio"] > label p {
-      color:#102d50 !important;font-weight:800 !important;font-size:1rem !important;
-    }
-    .st-key-modo_pesquisa_premium [role="radiogroup"] {
-      display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-      gap:14px !important;width:100% !important;
-    }
-    .st-key-modo_pesquisa_premium [role="radiogroup"] > label {
-      display:flex !important;align-items:center !important;justify-content:flex-start !important;
-      min-height:70px !important;padding:15px 19px !important;
-      background:#f0f4f8 !important;border:2px solid #d7e1eb !important;
-      border-radius:12px !important;cursor:pointer !important;
-    }
-    .st-key-modo_pesquisa_premium [role="radiogroup"] > label p {
-      color:#173657 !important;font-size:1.07rem !important;
-      font-weight:800 !important;line-height:1.35 !important;
-    }
-    .st-key-modo_pesquisa_premium [role="radiogroup"] > label:has(input:checked) {
-      background:linear-gradient(110deg,#062345,#10568c) !important;
-      border-color:#d8ad63 !important;
-      box-shadow:0 5px 15px rgba(4,37,70,.22) !important;
-    }
-    .st-key-modo_pesquisa_premium [role="radiogroup"] > label:has(input:checked) p {
-      color:#fff !important;
-    }
-    .st-key-modo_pesquisa_premium [role="radiogroup"] > label:has(input:checked) [data-testid="stMarkdownContainer"] * {
-      color:#fff !important;
-    }
-    @media(max-width:620px) {
-      .st-key-modo_pesquisa_premium [role="radiogroup"] {grid-template-columns:1fr !important;}
-      .st-key-modo_pesquisa_premium [role="radiogroup"] > label {min-height:56px !important;}
-    }
-    div[data-testid="stVerticalBlockBorderWrapper"] > div {
-      border:0 !important;background:transparent !important;box-shadow:none !important;
-      padding:5px 0 !important;
-    }
-    div[data-baseweb="select"] > div, div[data-baseweb="input"] > div,
-    [data-testid="stDateInput"] div[data-baseweb="input"] > div {
-      background:#fff !important;border:1px solid #d8e0e9 !important;
-      border-radius:10px !important;min-height:45px;
-    }
-    div.stButton > button[kind="primary"] {
-      background:linear-gradient(100deg,#06284f,#0b5289 65%,#2077b0) !important;
-      border:1px solid #c69a52 !important;border-left:4px solid #d8a957 !important;
-      min-height:56px !important;border-radius:11px !important;
-      font-weight:800 !important;text-transform:uppercase;
-      box-shadow:0 7px 20px rgba(8,52,89,.18) !important;
-    }
-    /* Legibilidade do texto e icone em botoes primarios, inclusive busca por cotista */
-    [data-testid="stMain"] div.stButton > button[kind="primary"],
-    [data-testid="stMain"] div.stButton > button[kind="primary"] p,
-    [data-testid="stMain"] div.stButton > button[kind="primary"] span,
-    [data-testid="stMain"] div.stButton > button[kind="primary"] svg {
-      color:#ffffff !important;
-      fill:none;
-      font-weight:800 !important;
-      opacity:1 !important;
-    }
-    [data-testid="stMain"] div.stButton > button[kind="primary"] p {
-      font-size:1rem !important;
-      letter-spacing:.035em !important;
-      text-shadow:0 1px 2px rgba(0,0,0,.25) !important;
-    }
-    [data-testid="stMain"] div.stButton > button[kind="primary"] svg {
-      stroke:#ffffff !important;
-    }
-    [data-testid="stMain"] div.stButton > button[kind="primary"]:disabled {
-      background:#6d849c !important;
-      border-color:#6d849c !important;
-      box-shadow:none !important;
-    }
-    .resort-benefits {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:24px 0;}
-    .resort-benefit {display:flex;gap:12px;align-items:center;padding:17px 13px;background:rgba(255,255,255,.96);
-      border:1px solid #edf0f2;border-radius:16px;box-shadow:0 8px 24px rgba(19,41,60,.07);}
-    .resort-benefit .glyph {width:54px;height:54px;flex-shrink:0;border-radius:50%;
-      display:flex;align-items:center;justify-content:center;background:#f8e8cc;color:#9b6a25;font-size:25px;}
-    .resort-benefit strong {display:block;color:#0b2a50;font-size:.88rem;}
-    .resort-benefit small {display:block;color:#64758b;font-size:.76rem;line-height:1.45;margin-top:4px;}
-    .resort-search-footer {text-align:center;color:#8594a4;font-size:.8rem;margin:16px 0 20px;}
-    @media(max-width:850px) {
-      .resort-benefits {grid-template-columns:repeat(2,minmax(0,1fr));}
-      .resort-search-hero {min-height:210px;padding:26px 18px;}
-    }
-    @media(max-width:600px) {
-      .resort-benefits {grid-template-columns:1fr;}
-      .resort-search-hero h1 {font-size:2rem;}
-      div[data-testid="stVerticalBlock"]:has(> div > div.resort-search-card-marker) {padding:14px;}
-    }
-
-    /* PALETA OFICIAL SEREIAS & PRAIANOS — somente apresentação */
-    :root { --navy:#1D4E6A; --navy-2:#1D4E6A; --blue:#6B9EAB;
-      --sky:#e7f0f1; --ink:#1D4E6A; --muted:#526c72;
-      --line:#e5e3da; --surface:#fff; --bg:#F7F3E8; }
-    .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] { background:#F7F3E8 !important; }
-    [data-testid="stSidebar"] { background:linear-gradient(170deg,#1D4E6A,#163c52 85%) !important; border-right:1px solid rgba(245,166,35,.35) !important; }
-    [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
-      background:rgba(245,166,35,.22) !important; border-left:4px solid #F5A623 !important; }
-    [data-testid="stSidebar"] [role="radiogroup"] label:hover { background:rgba(107,158,171,.22) !important; }
-    [data-testid="stMain"] h1,[data-testid="stMain"] h2,[data-testid="stMain"] h3,
-    .section-heading,.dashboard-title,.result-title,.metric-value,.dash-card .value,
-    .resort-name {color:#1D4E6A !important;}
-    .dash-card,.home-panel,.metric-card,.result-card,.panel,.resort-benefit {border-color:#e7e3d9 !important;}
-    .dash-card .glyph,.dashboard-title svg,.result-title svg {color:#6B9EAB !important;}
-    .calendar-day.today {outline-color:#6B9EAB !important;}
-    .calendar-day.head,.detail-box {background:#f1eee5 !important;}
-    .calendar-day.pending {background:#fff0cf !important;color:#93600a !important;}
-    .today-dot {background:#6B9EAB !important;}.pending-dot {background:#F5A623 !important;}
-    [data-testid="stMain"] div.stButton > button[kind="primary"] {
-      background:#F5A623 !important; border:1px solid #d98b10 !important;
-      border-left:4px solid #3B593F !important; box-shadow:0 6px 16px rgba(92,64,20,.15) !important; }
-    [data-testid="stMain"] div.stButton > button[kind="primary"]:hover {background:#e69618 !important;}
-    [data-testid="stMain"] div.stButton > button[kind="primary"] p,
-    [data-testid="stMain"] div.stButton > button[kind="primary"] span,
-    [data-testid="stMain"] div.stButton > button[kind="primary"] {color:#183c4e !important;text-shadow:none !important;}
-    [data-testid="stMain"] div.stButton > button[kind="primary"] svg {color:#183c4e !important;stroke:#183c4e !important;}
-    [data-testid="stMain"] div.stButton > button[kind="primary"]:disabled {background:#a8b9b9 !important;border-color:#a8b9b9 !important;}
-    .status-pill {background:#e6efe4 !important;color:#3B593F !important;}
-    .resort-search-hero h1,.resort-search-hero h1 span {color:#1D4E6A !important;}
-    .resort-search-hero .eyebrow {color:#3B593F !important;}
-    .st-key-modo_pesquisa_premium [role="radiogroup"] > label:has(input:checked) {
-      background:#1D4E6A !important;border-color:#F5A623 !important;}
-    .resort-benefit .glyph {background:#fff1d8 !important;color:#a56b11 !important;}
-    .resort-benefit strong {color:#1D4E6A !important;}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+st.markdown(ds.css_painel("app/static/praia.jpg"), unsafe_allow_html=True)
 
 # ------------------------------------------------------------
 # LEITURA DOS CRONOGRAMAS PDF
@@ -1097,22 +592,33 @@ LOGO_OFICIAL_URL = "app/static/logo_oficial.png"
 # ------------------------------------------------------------
 # MENU LATERAL
 # ------------------------------------------------------------
+# Ordem agrupada: Visão geral | Operação | Gestão (títulos desenhados pelo CSS do design.py).
+OPCOES_MENU = ["Início", "Consultar cotas", "Gerenciar Reservas", "Cronogramas", "Financeiro", "Cadastros"]
+ICONES_MENU = {
+    "Início": ":material/space_dashboard:", "Consultar cotas": ":material/travel_explore:",
+    "Gerenciar Reservas": ":material/event_available:", "Cronogramas": ":material/calendar_month:",
+    "Financeiro": ":material/account_balance_wallet:", "Cadastros": ":material/group:",
+}
 with st.sidebar:
-    st.markdown('<div class="side-brand side-brand-logo"><img class="official-brand-logo" src="' + LOGO_OFICIAL_URL + '" alt="Sereias e Praianos Resorts"></div>', unsafe_allow_html=True)
-    st.markdown("---")
+    st.markdown(ds.marca_lateral(LOGO_OFICIAL_URL), unsafe_allow_html=True)
     menu = st.radio(
-        "MENU PRINCIPAL",
-        ["Início", "Consultar cotas", "Gerenciar Reservas", "Financeiro", "Cronogramas", "Cadastros"],
-        label_visibility="visible",
-        key="menu_principal",
+        "MENU PRINCIPAL", OPCOES_MENU,
+        format_func=lambda opcao: f"{ICONES_MENU[opcao]} {opcao}",
+        label_visibility="collapsed", key="menu_principal",
     )
+    # Indicador de notificação: links de reserva aguardando o cliente (dado real, cache de 15 s).
+    try:
+        _pendentes_menu = sum(r.get("status") == "pendente" and not r.get("expirado") for r in listar_reservas_exibicao())
+    except (RuntimeError, ValueError, TypeError):
+        _pendentes_menu = 0
+    st.markdown(ds.css_badges({OPCOES_MENU.index("Gerenciar Reservas") + 1: _pendentes_menu}), unsafe_allow_html=True)
     st.markdown("---")
-    st.caption("Painel administrativo")
-    st.caption("Consulta de períodos e cotas")
-    if st.button("Atualizar PDFs", icon=":material/refresh:", width="stretch"):
+    _login_em = st.session_state.get("admin_login_em")
+    st.markdown(ds.bloco_usuario("Administração", "Sessão ativa · painel protegido" if not _login_em else f"Conectado desde {_login_em}"), unsafe_allow_html=True)
+    if st.button("Atualizar PDFs", icon=":material/refresh:", width="stretch", help="Relê os cronogramas PDF e as listas do banco."):
         st.cache_data.clear()
         st.rerun()
-    st.button("Sair", icon=":material/logout:", width="stretch", on_click=sair_do_painel)
+    st.button("Sair", icon=":material/logout:", width="stretch", on_click=sair_do_painel, help="Encerra a sessão administrativa neste navegador.")
 
 
 # Avisos dos arquivos, sem interromper a aplicação
@@ -1213,108 +719,227 @@ def consultar_cotistas_admin():
 
 
 # ------------------------------------------------------------
-# PAINEL INICIAL - dados reais dos PDFs e do Supabase
+# PAINEL INICIAL - somente dados reais dos PDFs e do Supabase
 # ------------------------------------------------------------
-# Foto oficial da praia (static/praia.jpg).
 FOTO_PRAIA_URL = "app/static/praia.jpg"
-st.markdown(
-    "<style>"
-    ".hero {background-image:linear-gradient(90deg,rgba(4,24,46,.76) 0%,rgba(4,24,46,.38) 46%,rgba(4,24,46,.04) 100%),url('" + FOTO_PRAIA_URL + "') !important; background-position:center 53% !important;}"
-    ".hero h1,.hero h1 *,[data-testid='stMain'] .hero h1 {color:#ffffff !important;text-shadow:0 2px 12px rgba(0,0,0,.38) !important;}"
-    ".hero p,[data-testid='stMain'] .hero p {color:#fff9ed !important;text-shadow:0 1px 8px rgba(0,0,0,.45) !important;}"
-    ".hero .home-eyebrow {color:#f6d18d !important;text-shadow:0 1px 6px rgba(0,0,0,.35);}"
-    ".resort-search-hero {background-image:linear-gradient(90deg,rgba(250,251,252,.96),rgba(250,251,252,.72) 49%,rgba(255,255,255,.02) 90%),url('" + FOTO_PRAIA_URL + "') !important;}"
-    "</style>",unsafe_allow_html=True
-)
+MESES_PT = ["", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+MESES_CURTOS = ["", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+DIAS_SEMANA = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
+
+
+def cabecalho_pagina(titulo, subtitulo="", rotulo=""):
+    st.markdown(ds.cabecalho(titulo, subtitulo, rotulo), unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def listar_financeiro_exibicao():
+    """Lançamentos financeiros só para os indicadores do painel (cache curto)."""
+    dados = chamar_supabase("financeiro_admin", {"p_acao": "listar", "p_dados": {}})
+    if not isinstance(dados, dict):
+        raise RuntimeError("Resposta financeira inesperada do banco.")
+    return dados
+
+
+def _data_lancamento(valor):
+    return converter_data_reserva(valor)
+
 
 if menu == "Início":
-    st.markdown("""
-    <div class="hero">
-      <div class="home-eyebrow">GESTÃO DE COTAS E ESTADIAS</div>
-      <h1>Salinas Resorts</h1>
-      <p>Organize suas cotas, acompanhe reservas e proporcione experiências inesquecíveis.</p>
-    </div>""", unsafe_allow_html=True)
+    hoje = date.today()
+    data_extenso = f"{DIAS_SEMANA[hoje.weekday()].capitalize()}, {hoje.day} de {MESES_PT[hoje.month].lower()} de {hoje.year}"
+    st.markdown(ds.cabecalho(
+        "Visão geral", "Ocupação, reservas e desempenho financeiro em tempo real, a partir dos cronogramas e do banco de dados.",
+        "Sereias & Praianos Resorts · Salinas",
+        f'<span class="dsp-date">{html.escape(data_extenso)}</span>'), unsafe_allow_html=True)
+    mostrar_aviso_pendente()
 
     registros_inicio = []
     erro_inicio = None
     try:
         registros_inicio = listar_reservas_exibicao()
     except (RuntimeError, ValueError, TypeError) as exc:
-        registros_inicio = []
         erro_inicio = str(exc)
         st.warning("Não foi possível consultar as reservas agora. Os indicadores de reservas estão indisponíveis.")
 
+    # ---------- indicadores operacionais (reais) ----------
     total_periodos = sum(len(df) for abas in base_dados.values() for df in abas.values())
+    hoje_ts = pd.Timestamp(hoje)
+    periodos_vigentes = sum(int(((df['Check-in'] <= hoje_ts) & (df['Check-out'] > hoje_ts)).sum())
+                            for abas in base_dados.values() for df in abas.values())
+    ativos = [r for r in registros_inicio if r.get("status") in ("confirmado", "preenchido")]
     confirmadas = sum(r.get("status") == "confirmado" for r in registros_inicio)
     pendentes = sum(r.get("status") == "pendente" and not r.get("expirado") for r in registros_inicio)
+    expiradas = sum(r.get("status") == "pendente" and bool(r.get("expirado")) for r in registros_inicio)
     canceladas = sum(r.get("status") == "cancelado" for r in registros_inicio)
-    metricas = [
-        ("Períodos nos PDFs", str(total_periodos), "calendar"),
-        ("Reservas confirmadas", str(confirmadas) if not erro_inicio else "—", "check"),
-        ("Links pendentes", str(pendentes) if not erro_inicio else "—", "link"),
-        ("Resorts com dados", str(total_resorts_com_dados), "building"),
-    ]
-    for col, (rotulo, valor, simbolo) in zip(st.columns(4), metricas):
-        with col:
-            st.markdown(f'<div class="dash-card"><span class="glyph">{icone(simbolo, 27, "#1769aa")}</span><div class="label">{rotulo}</div><div class="value">{valor}</div></div>', unsafe_allow_html=True)
+    em_andamento, checkins_hoje, checkouts_hoje = [], [], []
+    for r in ativos:
+        ini, fim = converter_data_reserva(r.get("checkin")), converter_data_reserva(r.get("checkout"))
+        if ini and fim:
+            if ini <= hoje < fim:
+                em_andamento.append(r)
+            if ini == hoje:
+                checkins_hoje.append(r)
+            if fim == hoje:
+                checkouts_hoje.append(r)
+    sem = "—" if erro_inicio else None
+    if periodos_vigentes and not erro_inicio:
+        taxa = min(1.0, len(em_andamento) / periodos_vigentes)
+        ocupacao_valor, ocupacao_det = f"{taxa * 100:.0f}%".replace(".", ","), f"{len(em_andamento)} hospedagem(ns) em {periodos_vigentes} período(s) vigente(s)"
+    else:
+        taxa, ocupacao_valor = None, "—"
+        ocupacao_det = "Nenhum período vigente hoje nos PDFs" if not erro_inicio else "Reservas indisponíveis"
+    st.markdown(ds.grade([
+        ds.kpi("Ocupação hoje", ocupacao_valor, ocupacao_det, "cama", progresso=taxa if taxa is not None else 0, destaque=True,
+               dica="Hospedagens confirmadas em andamento divididas pelos períodos de cota vigentes hoje nos cronogramas PDF."),
+        ds.kpi("Check-ins hoje", sem or str(len(checkins_hoje)), "Reservas confirmadas que começam hoje", "entrada", "verde"),
+        ds.kpi("Check-outs hoje", sem or str(len(checkouts_hoje)), "Reservas confirmadas que terminam hoje", "saida", "ouro"),
+        ds.kpi("Hospedagens em andamento", sem or str(len(em_andamento)), "Estadias confirmadas ativas hoje", "usuarios", "info"),
+        ds.kpi("Links aguardando cliente", sem or str(pendentes), f"{expiradas} link(s) expirado(s)" if not erro_inicio else "", "link", "alerta"),
+        ds.kpi("Reservas confirmadas", sem or str(confirmadas), f"{canceladas} cancelada(s) no histórico" if not erro_inicio else "", "check", "sucesso"),
+    ], colunas=6), unsafe_allow_html=True)
 
-    st.markdown('<div class="dashboard-title">Planeje sua próxima estadia</div><div class="dashboard-sub">Acesse a consulta para encontrar períodos e gerar links de reserva.</div>', unsafe_allow_html=True)
     def abrir_consulta():
         st.session_state["menu_principal"] = "Consultar cotas"
-    st.button("Consultar períodos disponíveis", icon=":material/search:", type="primary", width="stretch", on_click=abrir_consulta)
+    col_cta, col_cta_txt = st.columns([1, 2.2], vertical_alignment="center")
+    with col_cta:
+        st.button("Consultar períodos disponíveis", icon=":material/search:", type="primary", width="stretch", on_click=abrir_consulta)
+    with col_cta_txt:
+        st.caption(f"{total_periodos} períodos em {total_resorts_com_dados} resort(s) com cronograma carregado.")
 
-    painel_cal, painel_res, painel_hot = st.columns([1.12, 1, 1])
+    # ---------- desempenho financeiro (lançamentos reais) ----------
+    st.markdown(ds.secao("Desempenho financeiro", f"{MESES_PT[hoje.month]} de {hoje.year}", "tendencia"), unsafe_allow_html=True)
+    try:
+        fin = listar_financeiro_exibicao()
+        vendas_ini, despesas_ini = fin.get("vendas") or [], fin.get("despesas") or []
+        fin_ok = True
+    except (RuntimeError, ValueError, TypeError):
+        vendas_ini, despesas_ini, fin_ok = [], [], False
+
+    def _dec(v):
+        try:
+            return Decimal(str(v or 0))
+        except Exception:
+            return Decimal("0")
+
+    def _mes(valor):
+        d = _data_lancamento(valor)
+        return (d.year, d.month) if d else None
+
+    mes_atual = (hoje.year, hoje.month)
+    fat_mes = sum((_dec(v.get("valor_venda")) for v in vendas_ini if _mes(v.get("data")) == mes_atual), Decimal("0"))
+    adm_mes = sum((_dec(v.get("valor_administracao")) for v in vendas_ini if _mes(v.get("data")) == mes_atual), Decimal("0"))
+    desp_mes = sum((_dec(x.get("valor")) for x in despesas_ini if _mes(x.get("data")) == mes_atual), Decimal("0"))
+    desp_adm_mes = sum((_dec(x.get("valor")) for x in despesas_ini if _mes(x.get("data")) == mes_atual and x.get("responsavel") == "Administracao"), Decimal("0"))
+    qtd_vendas_mes = sum(_mes(v.get("data")) == mes_atual for v in vendas_ini)
+    if not fin_ok:
+        st.info("Os indicadores financeiros ficam disponíveis quando o módulo Financeiro estiver ativo no banco de dados.")
+    else:
+        st.markdown(ds.grade([
+            ds.kpi("Faturamento do mês", moeda_br(fat_mes), f"{qtd_vendas_mes} venda(s) registrada(s)", "carteira", "verde"),
+            ds.kpi("Receita da administração", moeda_br(adm_mes), "Parte da administração nas vendas", "recibo", "ouro"),
+            ds.kpi("Despesas do mês", moeda_br(desp_mes), f"{moeda_br(desp_adm_mes)} pagas pela administração", "alerta", "perigo"),
+            ds.kpi("Resultado da administração", moeda_br(adm_mes - desp_adm_mes), "Receita da administração menos as despesas dela", "tendencia", "sucesso"),
+        ], colunas=4), unsafe_allow_html=True)
+
+    col_graf, col_rosca = st.columns([1.7, 1], gap="medium")
+    with col_graf:
+        with st.container(border=True):
+            st.markdown(ds.secao("Últimos 6 meses", "Faturamento, administração e despesas lançados"), unsafe_allow_html=True)
+            meses_graf = []
+            ano_g, mes_g = hoje.year, hoje.month
+            for _ in range(6):
+                meses_graf.append((ano_g, mes_g))
+                ano_g, mes_g = (ano_g - 1, 12) if mes_g == 1 else (ano_g, mes_g - 1)
+            meses_graf.reverse()
+            linhas_graf = []
+            for ordem, (a_, m_) in enumerate(meses_graf):
+                rot = f"{MESES_CURTOS[m_]}/{str(a_)[2:]}"
+                valores = {
+                    "Faturamento": sum((_dec(v.get("valor_venda")) for v in vendas_ini if _mes(v.get("data")) == (a_, m_)), Decimal("0")),
+                    "Administração": sum((_dec(v.get("valor_administracao")) for v in vendas_ini if _mes(v.get("data")) == (a_, m_)), Decimal("0")),
+                    "Despesas": sum((_dec(x.get("valor")) for x in despesas_ini if _mes(x.get("data")) == (a_, m_)), Decimal("0")),
+                }
+                for indicador, valor in valores.items():
+                    linhas_graf.append({"Mês": rot, "Ordem": ordem, "Indicador": indicador, "Valor": float(valor), "Rotulo": moeda_br(valor)})
+            if fin_ok and any(l["Valor"] for l in linhas_graf):
+                st.altair_chart(ds.grafico_financeiro(pd.DataFrame(linhas_graf)), width="stretch")
+            else:
+                st.markdown(ds.estado_vazio("Sem lançamentos nos últimos 6 meses", "Registre vendas e despesas em Financeiro para acompanhar a evolução aqui.", "tendencia"), unsafe_allow_html=True)
+    with col_rosca:
+        with st.container(border=True):
+            st.markdown(ds.secao("Situação das reservas", "Todos os registros"), unsafe_allow_html=True)
+            df_status = pd.DataFrame([
+                {"Situação": "Confirmadas", "Quantidade": confirmadas, "Cor": ds.P["verde_700"]},
+                {"Situação": "Aguardando cliente", "Quantidade": pendentes, "Cor": ds.P["ouro_500"]},
+                {"Situação": "Links expirados", "Quantidade": expiradas, "Cor": "#9AA39E"},
+                {"Situação": "Canceladas", "Quantidade": canceladas, "Cor": ds.P["perigo"]},
+            ])
+            df_status = df_status[df_status["Quantidade"] > 0]
+            if not erro_inicio and not df_status.empty:
+                st.altair_chart(ds.grafico_status(df_status), width="stretch")
+            else:
+                st.markdown(ds.estado_vazio("Nenhuma reserva registrada", "Os links gerados em Consultar cotas aparecerão aqui.", "calendario"), unsafe_allow_html=True)
+
+    # ---------- agenda, calendário e resorts ----------
+    painel_cal, painel_res, painel_hot = st.columns([1.12, 1, 1], gap="medium")
     with painel_cal:
-        st.markdown(f'<div class="dashboard-title">{icone("calendar", 20)} Calendário de reservas</div>', unsafe_allow_html=True)
-        hoje = date.today()
-        mes_inicio = date(hoje.year, hoje.month, 1)
-        mes_ref = st.date_input("Mês de referência", value=mes_inicio, format="DD/MM/YYYY", key="calendario_inicio")
-        ano, mes = mes_ref.year, mes_ref.month
-        nomes_meses = ["", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
-        ocupados, aguardando = set(), set()
-        for reg in registros_inicio:
-            if reg.get("status") not in ("confirmado", "preenchido", "pendente") or reg.get("expirado"):
-                continue
-            inicio, fim = converter_data_reserva(reg.get("checkin")), converter_data_reserva(reg.get("checkout"))
-            if not inicio or not fim or fim <= inicio:
-                continue
-            for dia in range(1, calendar.monthrange(ano, mes)[1] + 1):
-                atual = date(ano, mes, dia)
-                if inicio <= atual < fim:
-                    (aguardando if reg.get("status") == "pendente" else ocupados).add(dia)
-        dias_html = ''.join(f'<div class="calendar-day head">{d}</div>' for d in ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"))
-        for semana in calendar.monthcalendar(ano, mes):
-            for dia in semana:
-                if not dia:
-                    dias_html += '<div class="calendar-day"></div>'
-                else:
-                    classes = 'calendar-day' + (' booked' if dia in ocupados else ' pending' if dia in aguardando else '') + (' today' if (ano, mes, dia) == (hoje.year, hoje.month, hoje.day) else '')
-                    dias_html += f'<div class="{classes}">{dia}</div>'
-        st.markdown(f'<div class="home-panel"><strong>{nomes_meses[mes]} de {ano}</strong><div style="height:12px"></div><div class="calendar-grid">{dias_html}</div><div style="margin-top:14px;color:#708198;font-size:.75rem"><span class="legend-dot booked-dot"></span> Há reserva &nbsp; <span class="legend-dot pending-dot"></span> Há link pendente &nbsp; <span class="legend-dot today-dot"></span> Hoje</div><div style="margin-top:6px;color:#8593a4;font-size:.72rem">Datas sem marcação não garantem disponibilidade; consulte cada cota.</div></div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown(ds.secao("Calendário de reservas", "", "calendario"), unsafe_allow_html=True)
+            mes_inicio = date(hoje.year, hoje.month, 1)
+            mes_ref = st.date_input("Mês de referência", value=mes_inicio, format="DD/MM/YYYY", key="calendario_inicio")
+            ano, mes = mes_ref.year, mes_ref.month
+            ocupados, aguardando = set(), set()
+            for reg in registros_inicio:
+                if reg.get("status") not in ("confirmado", "preenchido", "pendente") or reg.get("expirado"):
+                    continue
+                inicio, fim = converter_data_reserva(reg.get("checkin")), converter_data_reserva(reg.get("checkout"))
+                if not inicio or not fim or fim <= inicio:
+                    continue
+                for dia in range(1, calendar.monthrange(ano, mes)[1] + 1):
+                    atual = date(ano, mes, dia)
+                    if inicio <= atual < fim:
+                        (aguardando if reg.get("status") == "pendente" else ocupados).add(dia)
+            dias_html = ''.join(f'<div class="calendar-day head">{d}</div>' for d in ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"))
+            for semana in calendar.monthcalendar(ano, mes):
+                for dia in semana:
+                    if not dia:
+                        dias_html += '<div class="calendar-day"></div>'
+                    else:
+                        classes = 'calendar-day' + (' booked' if dia in ocupados else ' pending' if dia in aguardando else '') + (' today' if (ano, mes, dia) == (hoje.year, hoje.month, hoje.day) else '')
+                        dias_html += f'<div class="{classes}">{dia}</div>'
+            st.markdown(
+                f'<div class="dsp-cal-head"><span class="dsp-cal-mes">{MESES_PT[mes]} de {ano}</span></div>'
+                f'<div class="calendar-grid">{dias_html}</div>'
+                f'<div class="dsp-legenda"><span><b style="background:{ds.P["verde_700"]}"></b>Há reserva</span>'
+                f'<span><b style="background:{ds.P["ouro_100"]};border:1px solid {ds.P["ouro_500"]}"></b>Link pendente</span>'
+                f'<span><b style="outline:2px solid {ds.P["ouro_500"]};outline-offset:-2px"></b>Hoje</span></div>'
+                '<div class="dsp-legenda" style="margin-top:6px">Datas sem marcação não garantem disponibilidade; consulte cada cota.</div>',
+                unsafe_allow_html=True)
     with painel_res:
-        st.markdown(f'<div class="dashboard-title">{icone("clock", 20)} Próximas reservas</div>', unsafe_allow_html=True)
-        proximas = []
-        for reg in registros_inicio:
-            entrada = converter_data_reserva(reg.get("checkin"))
-            if entrada and entrada >= date.today() and reg.get("status") in ("confirmado", "pendente", "preenchido") and not reg.get("expirado"):
-                proximas.append((entrada, reg))
-        proximas.sort(key=lambda x: x[0])
-        linhas = ''
-        for entrada, reg in proximas[:5]:
-            nome = html.escape(str(reg.get("nome") or "Hóspede ainda não informado"))
-            resort = html.escape(str(reg.get("resort") or "Resort"))
-            status = "Confirmada" if reg.get("status") == "confirmado" else "Pendente"
-            linhas += f'<div class="booking-row"><strong>{nome}</strong><div class="resort-meta">{entrada.strftime("%d/%m/%Y")} · {resort}</div><span class="booking-status">{status}</span></div>'
-        if not linhas:
-            linhas = '<div class="dashboard-sub">Nenhuma próxima reserva encontrada.</div>'
-        st.markdown(f'<div class="home-panel">{linhas}</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown(ds.secao("Próximas reservas", "Confirmadas e aguardando", "relogio"), unsafe_allow_html=True)
+            proximas = []
+            for reg in registros_inicio:
+                entrada = converter_data_reserva(reg.get("checkin"))
+                if entrada and entrada >= hoje and reg.get("status") in ("confirmado", "pendente", "preenchido") and not reg.get("expirado"):
+                    proximas.append((entrada, reg))
+            proximas.sort(key=lambda x: x[0])
+            linhas = ''.join(
+                ds.linha_lista(
+                    str(reg.get("nome") or "Hóspede ainda não informado"),
+                    f'{entrada.strftime("%d/%m/%Y")} · {reg.get("resort") or "Resort"}',
+                    ds.pill_status(reg.get("status")),
+                    "entrada" if reg.get("status") != "pendente" else "link",
+                    "verde" if reg.get("status") != "pendente" else "alerta")
+                for entrada, reg in proximas[:6])
+            st.markdown(linhas or ds.estado_vazio("Nenhuma próxima reserva", "Quando houver reservas futuras, elas aparecem aqui.", "calendario"), unsafe_allow_html=True)
     with painel_hot:
-        st.markdown(f'<div class="dashboard-title">{icone("building", 20)} Resorts cadastrados</div>', unsafe_allow_html=True)
-        linhas = ''
-        for resort, abas in base_dados.items():
-            qtd = sum(len(df) for df in abas.values())
-            linhas += f'<div class="resort-row"><div class="resort-name">{html.escape(resort)}</div><div class="resort-meta">{qtd} registros nos PDFs</div></div>'
-        st.markdown(f'<div class="home-panel">{linhas}</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown(ds.secao("Resorts cadastrados", "Registros nos cronogramas", "predio"), unsafe_allow_html=True)
+            linhas = ''.join(
+                ds.linha_lista(resort, f"{len(abas)} bloco(s)/torre(s)", f"{sum(len(df) for df in abas.values())}", "ondas", "verde" if abas else "neutro")
+                for resort, abas in base_dados.items())
+            st.markdown(linhas, unsafe_allow_html=True)
     st.caption(f"Reservas canceladas no histórico: {canceladas}" if not erro_inicio else "Histórico de reservas temporariamente indisponível.")
 
 # ------------------------------------------------------------
@@ -1322,9 +947,9 @@ if menu == "Início":
 # ------------------------------------------------------------
 elif menu == "Consultar cotas":
     st.markdown(
-        '<section class="resort-search-hero"><div class="eyebrow">PLANEJE SUA</div>'
-        '<h1>PRÓXIMA <span>ESTADIA</span></h1>'
-        '<p>Escolha seu resort, selecione as datas e descubra os períodos cadastrados para sua viagem.</p>'
+        '<section class="dsp-hero"><div class="dsp-eyebrow">Consultar cotas</div>'
+        '<h1>Planeje a próxima estadia</h1>'
+        '<p>Escolha o resort e as datas, ou pesquise pelo cotista, para ver os períodos dos cronogramas e gerar o link de reserva.</p>'
         '</section>', unsafe_allow_html=True,
     )
 
@@ -1378,16 +1003,6 @@ elif menu == "Consultar cotas":
                 data_saida = st.date_input("Check-out", value=date.today(), format="DD/MM/YYYY")
             buscar = st.button("Buscar cotas no período", icon=":material/search:", type="primary", width="stretch")
 
-    st.markdown(
-        '<div class="resort-benefits">'
-        '<div class="resort-benefit"><span class="glyph">☂</span><div><strong>Diversos Resorts</strong><small>Encontre opções de hospedagem</small></div></div>'
-        '<div class="resort-benefit"><span class="glyph">▦</span><div><strong>Cotas Atualizadas</strong><small>Consulte os cronogramas disponíveis</small></div></div>'
-        '<div class="resort-benefit"><span class="glyph">♢</span><div><strong>Gestão Segura</strong><small>Reservas organizadas com segurança</small></div></div>'
-        '<div class="resort-benefit"><span class="glyph">♧</span><div><strong>Experiência Incrível</strong><small>Planeje sua viagem com facilidade</small></div></div>'
-        '</div><div class="resort-search-footer">〰 &nbsp; Salinas Resorts · Painel administrativo de consulta de cotas</div>',
-        unsafe_allow_html=True,
-    )
-
     if buscar:
         st.session_state["busca_ativa"] = True
         st.session_state["busca_modo_executado"] = modo_consulta
@@ -1439,21 +1054,17 @@ elif menu == "Consultar cotas":
                                 'cronograma_saida': fim.strftime('%d/%m/%Y'),
                                 'detalhes': f"Cota {linha['Cota']} • {nome_aba} • {linha['Período'] or 'Período comum'} • Página {linha['Página PDF']} do PDF",
                             })
-            st.markdown("---")
-            st.markdown('<div class="section-heading">Resultado da consulta</div>', unsafe_allow_html=True)
+            st.markdown(ds.secao("Resultado da consulta", "", "busca"), unsafe_allow_html=True)
             if modo_consulta == "Pesquisar por cotista" and cotista_escolhido:
-                subtitulo = f'Períodos futuros das cotas de {html.escape(str(cotista_escolhido.get("nome") or "cotista"))}'
+                subtitulo = f'Períodos futuros das cotas de {cotista_escolhido.get("nome") or "cotista"}'
             else:
                 subtitulo = f'Período solicitado: {data_entrada.strftime("%d/%m/%Y")} a {data_saida.strftime("%d/%m/%Y")}'
-            st.markdown(f'<div class="section-subtitle">{subtitulo}</div>', unsafe_allow_html=True)
-
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                st.markdown(f'<div class="metric-card"><div class="metric-label">Registros encontrados</div><div class="metric-value">{len(resultados)}</div></div>', unsafe_allow_html=True)
-            with c2:
-                st.markdown(f'<div class="metric-card"><div class="metric-label">Resorts consultados</div><div class="metric-value">{len(resorts_alvo)}</div></div>', unsafe_allow_html=True)
-            with c3:
-                st.markdown(f'<div class="metric-card"><div class="metric-label">PDFs com dados</div><div class="metric-value">{total_resorts_com_dados}</div></div>', unsafe_allow_html=True)
+            st.caption(subtitulo)
+            st.markdown(ds.grade([
+                ds.kpi("Registros encontrados", str(len(resultados)), "Períodos compatíveis nos PDFs", "documento", "verde", destaque=True),
+                ds.kpi("Resorts consultados", str(len(resorts_alvo)), "", "predio", "ouro"),
+                ds.kpi("PDFs com dados", str(total_resorts_com_dados), "", "calendario", "info"),
+            ], minimo=200), unsafe_allow_html=True)
 
             if modo_consulta == "Pesquisar por cotista" and not resultados:
                 st.warning("Não encontrei períodos futuros nos PDFs que correspondam exatamente ao resort, à torre/bloco e à cota desse cadastro. Confira os vínculos em Cadastros. Não associei cotas de torres diferentes automaticamente.")
@@ -1518,8 +1129,13 @@ elif menu == "Consultar cotas":
                         unidades_validadas.append((u, unidade_item))
                     with st.container(border=True):
                         st.markdown(
-                            f"<div class='result-title'>{icone('building', 19)} {html.escape(str(item['resort']))}</div>"
-                            f"<p class='result-subtitle'>Cota {html.escape(str(item['cota']))}</p>",
+                            f"<div class='dsp-res-head'><div><div class='dsp-res-t'>{ds.icone('predio', 18)} {html.escape(str(item['resort']))}</div>"
+                            f"<div class='dsp-res-s'>Cota {html.escape(str(item['cota']))}</div></div>"
+                            f"{ds.pill(f'{len(unidades)} apartamento(s) vinculado(s)', 'info') if unidades else ds.pill('Sem apartamento vinculado', 'neutro')}</div>"
+                            f"<div class='dsp-res-grid'>"
+                            f"<div class='dsp-res-box'><small>Estadia</small><span>{item['entrada']} a {item['saida']}</span></div>"
+                            f"<div class='dsp-res-box'><small>Cronograma</small><span>{item['cronograma_entrada']} a {item['cronograma_saida']}</span></div>"
+                            f"<div class='dsp-res-box'><small>Detalhes</small><span>{html.escape(item['detalhes'])}</span></div></div>",
                             unsafe_allow_html=True,
                         )
                         if not unidades:
@@ -1640,28 +1256,23 @@ elif menu == "Consultar cotas":
                                     if st.session_state.get("link_gerado") and st.session_state.get("link_gerado_para") == (indice, escolhido):
                                         st.code(st.session_state["link_gerado"], language=None)
                                         st.caption("Copie e envie ao cliente pelo WhatsApp.")
-                        st.caption(f"Período: {item['entrada']} a {item['saida']} · Cronograma: {item['cronograma_entrada']} a {item['cronograma_saida']}")
             else:
-                st.markdown(
-                    """
-                    <div class="empty-state">
-                        <h3 style="color:#203b57;margin-top:0;">Nenhum período correspondente foi encontrado</h3>
-                        <p>Confira as datas, selecione outro resort ou verifique os cronogramas importados.</p>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
+                st.markdown(ds.estado_vazio(
+                    "Nenhum período correspondente foi encontrado",
+                    "Confira as datas, selecione outro resort ou verifique os cronogramas importados.", "busca"),
+                    unsafe_allow_html=True)
 
 # ------------------------------------------------------------
 # GERENCIAR RESERVAS (acesso somente ao administrador autenticado)
 # ------------------------------------------------------------
 elif menu == "Gerenciar Reservas":
-    st.markdown('<div class="section-heading">Gerenciar Reservas</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-subtitle">Consulte links e reservas, cancele registros ou exclua definitivamente reservas já canceladas.</div>', unsafe_allow_html=True)
-
-    if st.button("Atualizar lista de reservas", icon=":material/refresh:"):
-        listar_reservas_exibicao.clear()
-        st.rerun()
+    col_tit, col_atl = st.columns([4, 1.2], vertical_alignment="bottom")
+    with col_tit:
+        cabecalho_pagina("Gerenciar reservas", "Consulte links e reservas, cancele registros ou exclua definitivamente reservas já canceladas.", "Operação")
+    with col_atl:
+        if st.button("Atualizar lista de reservas", icon=":material/refresh:", width="stretch", help="Busca a lista mais recente no banco de dados."):
+            listar_reservas_exibicao.clear()
+            st.rerun()
     mostrar_aviso_pendente()
 
     try:
@@ -1674,13 +1285,21 @@ elif menu == "Gerenciar Reservas":
     total_confirmadas = sum(r.get("status") == "confirmado" for r in registros)
     total_pendentes = sum(r.get("status") == "pendente" and not r.get("expirado") for r in registros)
     total_canceladas = sum(r.get("status") == "cancelado" for r in registros)
-    col1, col2, col3 = st.columns(3)
-    col1.metric("Confirmadas", total_confirmadas)
-    col2.metric("Links pendentes", total_pendentes)
-    col3.metric("Canceladas", total_canceladas)
+    total_expiradas = sum(r.get("status") == "pendente" and bool(r.get("expirado")) for r in registros)
+    st.markdown(ds.grade([
+        ds.kpi("Total de registros", str(len(registros)), "Links e reservas no banco", "documento", "verde", destaque=True),
+        ds.kpi("Confirmadas", str(total_confirmadas), "Hóspede concluiu o formulário", "check", "sucesso"),
+        ds.kpi("Links pendentes", str(total_pendentes), "Aguardando o cliente", "link", "alerta"),
+        ds.kpi("Expiradas", str(total_expiradas), "Links vencidos sem confirmação", "relogio", "neutro"),
+        ds.kpi("Canceladas", str(total_canceladas), "Podem ser excluídas", "alerta", "perigo"),
+    ], minimo=180), unsafe_allow_html=True)
 
-    filtro_status = st.selectbox("Filtrar por situação", ["Todas", "Pendentes", "Confirmadas", "Canceladas", "Expiradas"])
-    pesquisa = st.text_input("Pesquisar", placeholder="Nome do hóspede, resort ou cota")
+    with st.container(border=True):
+        col_busca, col_filtro = st.columns([2.2, 1])
+        with col_busca:
+            pesquisa = st.text_input("Pesquisar", placeholder="Nome do hóspede, resort, cota ou identificador", icon=":material/search:")
+        with col_filtro:
+            filtro_status = st.selectbox("Filtrar por situação", ["Todas", "Pendentes", "Confirmadas", "Canceladas", "Expiradas"])
     texto_busca = pesquisa.strip().casefold()
 
     def status_exibicao(r):
@@ -1694,7 +1313,8 @@ elif menu == "Gerenciar Reservas":
                                               for k in ("nome", "resort", "cota", "id")))]
     st.caption(f"{len(filtradas)} registro(s) encontrado(s)")
     if not filtradas:
-        st.info("Nenhuma reserva corresponde aos filtros.")
+        st.markdown(ds.estado_vazio("Nenhuma reserva corresponde aos filtros",
+                                    "Altere a pesquisa ou a situação selecionada para ver outros registros.", "busca"), unsafe_allow_html=True)
 
     # Paginação: mantém a tela leve mesmo com centenas de reservas.
     POR_PAGINA = 20
@@ -1705,13 +1325,16 @@ elif menu == "Gerenciar Reservas":
 
     for r in filtradas[(pagina_atual - 1) * POR_PAGINA: pagina_atual * POR_PAGINA]:
         id_reserva = str(r.get("id", ""))
-        situacao = status_exibicao(r)
         with st.container(border=True):
-            st.markdown(f"**{md_seguro(r.get('resort'), 'Resort não informado')} — Cota {md_seguro(r.get('cota'), '-')}**")
-            st.write(f"**Período:** {data_br(r.get('checkin'))} a {data_br(r.get('checkout'))}")
-            st.write(f"**Hóspede:** {md_seguro(r.get('nome'), 'Ainda não informado')}")
-            st.write(f"**Situação:** {situacao[:-1] if situacao.endswith('s') else situacao}")
-            st.caption(f"Identificador: {id_reserva}")
+            _e = html.escape
+            st.markdown(
+                f"<div class='dsp-rsv'><div class='dsp-rsv-main'>"
+                f"<div class='dsp-rsv-t'>{_e(str(r.get('resort') or 'Resort não informado'))} — Cota {_e(str(r.get('cota') or '-'))}</div>"
+                f"<div class='dsp-rsv-m'><span>{ds.icone('calendario', 15)} Período: {_e(data_br(r.get('checkin')))} a {_e(data_br(r.get('checkout')))}</span>"
+                f"<span>{ds.icone('usuarios', 15)} Hóspede: {_e(str(r.get('nome') or 'Ainda não informado'))}</span></div>"
+                f"<div class='dsp-rsv-id'>Identificador: {_e(id_reserva)}</div></div>"
+                f"<div>{ds.pill_status(r.get('status'), bool(r.get('expirado')))}</div></div>",
+                unsafe_allow_html=True)
 
             # Consulta individual: dados pessoais nunca entram na listagem geral.
             aberto = st.session_state.get("detalhes_reserva_aberta") == id_reserva
@@ -1784,22 +1407,23 @@ elif menu == "Gerenciar Reservas":
                         st.caption("Confira se o SQL de detalhes já foi executado no Supabase.")
 
             if r.get("status") in ("pendente", "confirmado"):
-                if r.get("status") == "confirmado":
-                    st.warning("Atenção: cancelar aqui não cancela a hospedagem diretamente com o resort. Verifique o procedimento com a GAV.")
-                confirmar = st.checkbox("Estou ciente e desejo cancelar este registro e liberar a cota.", key=f"confirmar_cancelamento_{id_reserva}")
-                if st.button("Cancelar reserva / link", key=f"cancelar_{id_reserva}", disabled=not confirmar):
-                    try:
-                        resposta = chamar_supabase("cancelar_reserva_admin", {"p_reserva_id": id_reserva})
-                        if isinstance(resposta, dict) and resposta.get("cancelada") is True:
-                            listar_reservas_exibicao.clear()
-                            avisar_depois("Registro cancelado. A cota foi liberada no sistema, caso não exista outro bloqueio.")
-                            st.rerun()
-                        else:
-                            st.error("O Supabase não confirmou o cancelamento. Confira a situação da reserva.")
-                    except RuntimeError as erro:
-                        st.error(f"Não foi possível cancelar: {erro}")
+                with st.expander("Cancelar este registro", icon=":material/cancel:"):
+                    if r.get("status") == "confirmado":
+                        st.warning("Atenção: cancelar aqui não cancela a hospedagem diretamente com o resort. Verifique o procedimento com a GAV.")
+                    confirmar = st.checkbox("Estou ciente e desejo cancelar este registro e liberar a cota.", key=f"confirmar_cancelamento_{id_reserva}")
+                    if st.button("Cancelar reserva / link", key=f"cancelar_{id_reserva}", disabled=not confirmar):
+                        try:
+                            resposta = chamar_supabase("cancelar_reserva_admin", {"p_reserva_id": id_reserva})
+                            if isinstance(resposta, dict) and resposta.get("cancelada") is True:
+                                listar_reservas_exibicao.clear()
+                                avisar_depois("Registro cancelado. A cota foi liberada no sistema, caso não exista outro bloqueio.")
+                                st.rerun()
+                            else:
+                                st.error("O Supabase não confirmou o cancelamento. Confira a situação da reserva.")
+                        except RuntimeError as erro:
+                            st.error(f"Não foi possível cancelar: {erro}")
             elif r.get("status") == "cancelado":
-                with st.expander("Excluir definitivamente esta reserva"):
+                with st.expander("Excluir definitivamente esta reserva", icon=":material/delete_forever:"):
                     st.warning("Esta ação é irreversível. A reserva, o pré-check-in e os dados dos acompanhantes serão apagados do banco de dados. Não afeta registros da GAV.")
                     texto_confirmacao = st.text_input(
                         "Para confirmar, digite EXCLUIR",
@@ -1827,9 +1451,8 @@ elif menu == "Gerenciar Reservas":
 # FINANCEIRO — lançamentos independentes das reservas existentes
 # ------------------------------------------------------------
 elif menu == "Financeiro":
-    st.markdown('<div class="section-heading">Controle financeiro</div>', unsafe_allow_html=True)
-    st.caption("Vendas, repasses aos cotistas e despesas — Sereias & Praianos Resorts")
-    st.info("A administração é definida individualmente em cada venda. Despesas são lançadas separadamente e atribuídas à administração ou ao cotista.")
+    cabecalho_pagina("Controle financeiro", "Vendas, repasses aos cotistas e despesas — Sereias & Praianos Resorts", "Gestão")
+    st.info("A administração é definida individualmente em cada venda. Despesas são lançadas separadamente e atribuídas à administração ou ao cotista.", icon=":material/info:")
     mostrar_aviso_pendente()
 
     def financeiro_rpc(acao, dados=None):
@@ -1853,14 +1476,16 @@ elif menu == "Financeiro":
     total_cotistas = total_vendido - total_admin
     despesas_admin = sum((centavos(x.get("valor")) for x in despesas_fin if x.get("responsavel") == "Administracao"), Decimal("0"))
     despesas_cotistas = sum((centavos(x.get("valor")) for x in despesas_fin if x.get("responsavel") == "Cotista"), Decimal("0"))
-    a,b,c,d = st.columns(4)
-    a.metric("Vendas registradas", moeda_br(total_vendido))
-    b.metric("Administração (bruto)", moeda_br(total_admin))
-    c.metric("Cotistas (bruto)", moeda_br(total_cotistas))
-    d.metric("Despesas totais", moeda_br(despesas_admin + despesas_cotistas))
-    x,y = st.columns(2)
-    x.metric("Administração após despesas", moeda_br(total_admin - despesas_admin))
-    y.metric("Cotistas após despesas", moeda_br(total_cotistas - despesas_cotistas))
+    st.markdown(ds.grade([
+        ds.kpi("Vendas registradas", moeda_br(total_vendido), f"{len(vendas_fin)} lançamento(s)", "carteira", "verde", destaque=True),
+        ds.kpi("Administração (bruto)", moeda_br(total_admin), "Parte da administração", "recibo", "ouro"),
+        ds.kpi("Cotistas (bruto)", moeda_br(total_cotistas), "Parte destinada aos cotistas", "usuarios", "info"),
+        ds.kpi("Despesas totais", moeda_br(despesas_admin + despesas_cotistas), f"{len(despesas_fin)} lançamento(s)", "alerta", "perigo"),
+    ], colunas=4), unsafe_allow_html=True)
+    st.markdown(ds.grade([
+        ds.kpi("Administração após despesas", moeda_br(total_admin - despesas_admin), f"Despesas da administração: {moeda_br(despesas_admin)}", "tendencia", "sucesso"),
+        ds.kpi("Cotistas após despesas", moeda_br(total_cotistas - despesas_cotistas), f"Despesas dos cotistas: {moeda_br(despesas_cotistas)}", "tendencia", "sucesso"),
+    ], minimo=280), unsafe_allow_html=True)
     st.caption("Os totais representam lançamentos registrados, não pagamentos efetivamente recebidos ou repassados.")
 
     aba_venda, aba_despesa, aba_historico = st.tabs(["Registrar venda", "Adicionar despesa", "Histórico"])
@@ -1876,7 +1501,7 @@ elif menu == "Financeiro":
                 referencia = st.text_input("Referência / ID da reserva (opcional)")
                 valor_admin = st.number_input("Valor da administração (R$)", min_value=0.0, step=25.0, format="%.2f")
             st.write("**Valor destinado ao cotista:**", moeda_br(Decimal(str(valor_venda)) - Decimal(str(valor_admin))))
-            salvar_venda = st.form_submit_button("Salvar venda", type="primary")
+            salvar_venda = st.form_submit_button("Salvar venda", type="primary", icon=":material/save:")
         if salvar_venda:
             if not descricao.strip() or not cotista_nome.strip() or valor_venda <= 0 or valor_admin > valor_venda:
                 st.error("Preencha descrição e cotista; a venda deve ser positiva e a administração não pode superar o valor vendido.")
@@ -1900,7 +1525,7 @@ elif menu == "Financeiro":
                 c1,c2 = st.columns(2)
                 with c1: data_despesa = st.date_input("Data da despesa", value=date.today(), format="DD/MM/YYYY")
                 with c2: valor_despesa = st.number_input("Valor da despesa (R$)", min_value=0.0, step=10.0, format="%.2f")
-                salvar_despesa = st.form_submit_button("Salvar despesa", type="primary")
+                salvar_despesa = st.form_submit_button("Salvar despesa", type="primary", icon=":material/save:")
             if salvar_despesa:
                 if not descricao_despesa.strip() or valor_despesa <= 0:
                     st.error("Informe a descrição e um valor maior que zero.")
@@ -1912,21 +1537,20 @@ elif menu == "Financeiro":
                     except RuntimeError as erro:
                         st.error(f"Não foi possível registrar: {erro}")
     with aba_historico:
-        st.subheader("Vendas")
+        st.markdown(ds.secao("Vendas", f"{len(vendas_fin)} registro(s)", "carteira"), unsafe_allow_html=True)
         if vendas_fin:
             st.dataframe(pd.DataFrame([{"Data":v.get("data"), "Descrição":v.get("descricao"), "Cotista":v.get("cotista"), "Reserva":v.get("referencia"), "Venda":moeda_br(v.get("valor_venda")), "Administração":moeda_br(v.get("valor_administracao")), "Cotista (bruto)":moeda_br(centavos(v.get("valor_venda"))-centavos(v.get("valor_administracao")))} for v in vendas_fin]), width="stretch", hide_index=True)
-        else: st.info("Nenhuma venda financeira registrada.")
-        st.subheader("Despesas")
+        else: st.markdown(ds.estado_vazio("Nenhuma venda financeira registrada", "Use a aba Registrar venda para lançar a primeira.", "carteira"), unsafe_allow_html=True)
+        st.markdown(ds.secao("Despesas", f"{len(despesas_fin)} registro(s)", "recibo"), unsafe_allow_html=True)
         if despesas_fin:
             st.dataframe(pd.DataFrame([{"Data":x.get("data"), "Categoria":x.get("categoria"), "Descrição":x.get("descricao"), "Responsável":x.get("responsavel"), "Venda ID":x.get("venda_id"), "Valor":moeda_br(x.get("valor"))} for x in despesas_fin]), width="stretch", hide_index=True)
-        else: st.info("Nenhuma despesa registrada.")
+        else: st.markdown(ds.estado_vazio("Nenhuma despesa registrada", "As despesas lançadas aparecem aqui, com o responsável pelo pagamento.", "recibo"), unsafe_allow_html=True)
 
 # ------------------------------------------------------------
 # CRONOGRAMAS
 # ------------------------------------------------------------
 elif menu == "Cronogramas":
-    st.markdown('<div class="section-heading">Cronogramas dos resorts</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-subtitle">Consulte os períodos extraídos dos cronogramas PDF.</div>', unsafe_allow_html=True)
+    cabecalho_pagina("Cronogramas dos resorts", "Consulte os períodos extraídos dos cronogramas PDF.", "Operação")
 
     col_r, col_a = st.columns(2)
     with col_r:
@@ -1937,7 +1561,7 @@ elif menu == "Cronogramas":
 
     if abas and aba_bruta in abas:
         df_exibir = abas[aba_bruta]
-        filtro_texto = st.text_input("Filtrar linhas", placeholder="Digite cota, unidade ou informação...")
+        filtro_texto = st.text_input("Filtrar linhas", placeholder="Digite cota, unidade ou informação...", icon=":material/search:")
         if filtro_texto:
             mascara = df_exibir.astype(str).apply(
                 lambda coluna: coluna.str.contains(filtro_texto, case=False, na=False, regex=False)
@@ -1962,14 +1586,14 @@ elif menu == "Cronogramas":
             mime="text/csv",
         )
     else:
-        st.warning("Nenhum dado foi encontrado para este resort. Confira se o PDF está na pasta do aplicativo.")
+        st.markdown(ds.estado_vazio("Nenhum dado foi encontrado para este resort",
+                                    "Confira se o PDF está na pasta do aplicativo e clique em Atualizar PDFs.", "documento"), unsafe_allow_html=True)
 
 # ------------------------------------------------------------
 # CADASTROS
 # ------------------------------------------------------------
 elif menu == "Cadastros":
-    st.markdown('<div class="section-heading">Cadastro de cotistas</div>', unsafe_allow_html=True)
-    st.caption("Cadastre responsáveis e vincule cada cota à unidade correta. Informações restritas ao painel administrativo.")
+    cabecalho_pagina("Cadastro de cotistas", "Cadastre responsáveis e vincule cada cota à unidade correta. Informações restritas ao painel administrativo.", "Gestão")
     try:
         cotistas = chamar_supabase("gerenciar_cotistas_admin", {"p_acao": "listar", "p_dados": {}})
         if not isinstance(cotistas, list):
@@ -1980,8 +1604,13 @@ elif menu == "Cadastros":
         st.stop()
 
     mostrar_aviso_pendente()
-    st.metric("Cotistas cadastrados", len(cotistas))
-    pesquisa = st.text_input("Pesquisar cotista ou cota", placeholder="Nome, telefone, resort, apartamento ou cota")
+    _total_vinculos = sum(len(c.get("vinculos") or []) for c in cotistas)
+    st.markdown(ds.grade([
+        ds.kpi("Cotistas cadastrados", str(len(cotistas)), "Responsáveis no banco", "usuarios", "verde", destaque=True),
+        ds.kpi("Cotas vinculadas", str(_total_vinculos), "Apartamentos e cotas associados", "link", "ouro"),
+        ds.kpi("Sem cota vinculada", str(sum(not c.get("vinculos") for c in cotistas)), "Cadastros a completar", "alerta", "alerta"),
+    ], minimo=210), unsafe_allow_html=True)
+    pesquisa = st.text_input("Pesquisar cotista ou cota", placeholder="Nome, telefone, resort, apartamento ou cota", icon=":material/search:")
     termo = pesquisa.strip().casefold()
     exibidos = [c for c in cotistas if not termo or termo in json.dumps(c, ensure_ascii=False).casefold()]
     opcoes = {f"{c['nome']} · {str(c['id'])[:8]}": c for c in cotistas}
@@ -1989,7 +1618,7 @@ elif menu == "Cadastros":
 
     with aba_lista:
         if not exibidos:
-            st.info("Nenhum cotista encontrado.")
+            st.markdown(ds.estado_vazio("Nenhum cotista encontrado", "Altere a pesquisa ou cadastre um novo cotista na aba ao lado.", "usuarios"), unsafe_allow_html=True)
         for c in exibidos:
             with st.expander(f"{c['nome']} · {len(c.get('vinculos') or [])} cota(s)"):
                 st.write(f"**WhatsApp:** {md_seguro(c.get('telefone'), 'Não informado')}")
@@ -2080,7 +1709,7 @@ elif menu == "Cadastros":
                         apartamento_i = st.text_input("Apartamento *", key=f"novo_apartamento_{i}", placeholder="Ex.: 809")
                     with col_mais:
                         if i == st.session_state["qtd_novos_vinculos"] - 1:
-                            adicionar_apartamento = st.form_submit_button("➕ Adicionar", width="stretch")
+                            adicionar_apartamento = st.form_submit_button("Adicionar", icon=":material/add:", width="stretch", help="Acrescenta mais um apartamento/cota neste formulário.")
                     uh_i = st.text_input("UH (unidade habitacional)", key=f"novo_uh_{i}")
                     tipo_uh_i = st.text_input("Tipo de UH", key=f"novo_tipo_uh_{i}")
                     contrato_i = st.text_input("Contrato", key=f"novo_contrato_{i}")
@@ -2152,8 +1781,7 @@ elif menu == "Cadastros":
 # ------------------------------------------------------------
 # RODAPE
 # ------------------------------------------------------------
-st.markdown("---")
 st.markdown(
-    '<p style="text-align:center;color:#8190a0;font-size:.78rem;">Salinas Resorts • Painel administrativo de consulta de cotas</p>',
+    '<div class="dsp-foot">Sereias &amp; Praianos Resorts · Salinas — Painel administrativo de gestão de cotas</div>',
     unsafe_allow_html=True,
 )
